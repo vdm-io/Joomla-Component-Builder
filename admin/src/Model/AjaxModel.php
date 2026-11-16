@@ -231,15 +231,38 @@ class AjaxModel extends ListModel
 	{
 		try {
 			$githubUrl = $this->toRawJcbDocGithubMarkdownUrl($path);
-			if (($page = SessionHelper::get($githubUrl, 'not_found')) === 'not_found')
+			$cacheKey = $githubUrl;
+			if (($page = SessionHelper::get($cacheKey, 'not_found')) === 'not_found')
 			{
-				$page = FileHelper::getContent($githubUrl);
+				// Reuse the path validator for the English document in the official repository.
+				$englishUrl = $githubUrl;
+				$segments = explode('.', trim($path));
+				if (
+					count($segments) >= 7
+					&& array_slice($segments, 0, 5) === ['joomengine', 'jcb-documentation', 'refs', 'heads', 'master']
+					&& $segments[5] !== 'english'
+				) {
+					$segments[5] = 'english';
+					$englishUrl = $this->toRawJcbDocGithubMarkdownUrl(implode('.', $segments));
+				}
+				try {
+					$page = FileHelper::getContent($githubUrl);
+				} catch (\Throwable $e) {
+					if ($englishUrl === $githubUrl) {
+						throw $e;
+					}
+					$page = false;
+				}
+				if (empty($page) && $englishUrl !== $githubUrl) {
+					$page = FileHelper::getContent($englishUrl);
+					$githubUrl = $englishUrl;
+				}
 				if (!empty($page))
 				{
 					$page = $this->rewriteJcbDocRelativeMarkdownLinks($page, $githubUrl);
 				}
 
-				SessionHelper::set($githubUrl, $page);
+				SessionHelper::set($cacheKey, $page);
 			}
 
 			if (!empty($page))
